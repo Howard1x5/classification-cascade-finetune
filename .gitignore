@@ -1,0 +1,6 @@
+venv/
+*.jsonl
+__pycache__/
+*.pyc
+adapters/
+*.gguf
