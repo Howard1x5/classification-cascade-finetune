@@ -69,3 +69,40 @@ pip install -r requirements.txt --extra-index-url https://download.pytorch.org/w
 ```
 
 The `--extra-index-url` matters: a plain `pip install torch` (or letting another package like Unsloth pull it in transitively) grabs whatever CUDA runtime build is newest, which on an older driver reports `torch.cuda.is_available() == False` outright rather than failing loudly with a clear error. Pin the CUDA build explicitly to match your driver rather than trusting the default resolution. Separately, on pre-Ampere GPUs (no native bf16 support, e.g. a 1080 Ti), use `fp16` not `bf16` for training — `torch.cuda.is_bf16_supported()` reports `True` regardless of actual hardware support, but bf16 ops fall back to slow software emulation on that hardware.
+
+## Deploying the adapter to Ollama
+
+Training produces a HuggingFace PEFT adapter; Ollama's `ADAPTER` directive needs
+GGUF, so a conversion step sits between the two. `deploy/convert_and_register.sh`
+does both: converts via llama.cpp's `convert_lora_to_gguf.py`, then registers the
+result as a **separate** named model so the untouched base stays available for
+other consumers on the same Ollama instance.
+
+```bash
+./deploy/convert_and_register.sh
+```
+
+### Match the prompt to what was trained
+
+The adapter was trained on the plain classification prompt in
+`export_dataset.py` — no few-shot examples. Sending a few-shot prompt at
+inference time is a train/inference mismatch, and it is redundant besides:
+teaching the category boundaries is precisely what the fine-tune did. Use the
+same prompt shape the training data used.
+
+### Measured on the deployed model
+
+Re-measured after GGUF conversion, on 16 held-out examples with the plain
+prompt, comparing the registered model against the untouched base:
+
+| model | valid JSON | category agreement |
+|---|---|---|
+| `llama3.1:8b` (untuned) | 100% | 56.2% |
+| `openbrain-classifier` (tuned) | 100% | 68.8% |
+
+The fine-tune is clearly better than the base, but this lands below the 82.7%
+the PEFT-based evaluation measured on 2,015 examples. Two candidate causes, not
+disambiguated here: the sample is small enough (n=16) that the gap is within
+noise, and Ollama applies the adapter over a **Q4_0-quantized** base whereas the
+original evaluation ran it over the fp16 weights via bitsandbytes. Re-running
+the full 2,015-example set against the deployed model would settle it.

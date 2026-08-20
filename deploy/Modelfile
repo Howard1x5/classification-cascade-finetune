@@ -1,0 +1,10 @@
+# Open Brain classification model: llama3.1:8b + the QLoRA adapter trained by
+# this project (~15K curated, class-balanced records).
+#
+# Registered as a SEPARATE model so plain llama3.1:8b stays untouched -- other
+# consumers on the same Ollama instance depend on the unmodified base.
+FROM llama3.1:8b
+ADAPTER ./openbrain-classifier-lora-f16.gguf
+
+# Deterministic output: this is a classification task, not generation.
+PARAMETER temperature 0
