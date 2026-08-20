@@ -61,3 +61,11 @@ The fix wasn't a better model — it was not trusting the model's own confidence
 ## Stack
 
 Python · PyTorch · `transformers` · `peft` · `bitsandbytes` · `trl` · Ollama (inference/serving)
+
+## Setup
+
+```bash
+pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu121
+```
+
+The `--extra-index-url` matters: a plain `pip install torch` (or letting another package like Unsloth pull it in transitively) grabs whatever CUDA runtime build is newest, which on an older driver reports `torch.cuda.is_available() == False` outright rather than failing loudly with a clear error. Pin the CUDA build explicitly to match your driver rather than trusting the default resolution. Separately, on pre-Ampere GPUs (no native bf16 support, e.g. a 1080 Ti), use `fp16` not `bf16` for training — `torch.cuda.is_bf16_supported()` reports `True` regardless of actual hardware support, but bf16 ops fall back to slow software emulation on that hardware.
